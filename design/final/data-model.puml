@@ -1,0 +1,139 @@
+@startuml data-model
+' Existing data model, derived from prisma/schema.prisma (before Feature F3).
+' PK = primary key, FK = foreign key enforced by a Prisma @relation.
+' "ref" = a plain String column that refers to another model by convention
+'         but has NO @relation in the schema (no database-enforced FK).
+title Spliit — Existing Data Model (prisma/schema.prisma)
+
+hide circle
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+
+class Group {
+  <<PK>> id : String
+  name : String
+  information : String? <<@db.Text>>
+  currency : String = "$"
+  currencyCode : String?
+  createdAt : DateTime = now()
+  deleteAt : DateTime?
+}
+
+class Participant {
+  <<PK>> id : String
+  name : String
+  <<FK>> groupId : String
+}
+
+class Category {
+  <<PK>> id : Int <<autoincrement>>
+  grouping : String
+  name : String
+}
+
+class Expense {
+  <<PK>> id : String
+  <<FK>> groupId : String
+  expenseDate : DateTime = CURRENT_DATE <<@db.Date>>
+  title : String
+  <<FK>> categoryId : Int = 0
+  amount : Int <<minor units>>
+  originalAmount : Int? <<minor units>>
+  originalCurrency : String?
+  conversionRate : Decimal?
+  <<FK>> paidById : String
+  isReimbursement : Boolean = false
+  splitMode : SplitMode = EVENLY
+  createdAt : DateTime = now()
+  notes : String?
+  recurrenceRule : RecurrenceRule? = NONE
+  recurringExpenseLinkId : String? <<unused scalar, no @relation>>
+}
+
+class ExpensePaidFor {
+  <<PK, FK>> expenseId : String
+  <<PK, FK>> participantId : String
+  shares : Int = 1
+  --
+  @@id([expenseId, participantId])
+}
+
+class ExpenseDocument {
+  <<PK>> id : String
+  url : String
+  width : Int
+  height : Int
+  <<FK>> expenseId : String?
+}
+
+class RecurringExpenseLink {
+  <<PK>> id : String
+  groupId : String <<ref Group, no @relation>>
+  <<FK, unique>> currentFrameExpenseId : String
+  nextExpenseCreatedAt : DateTime?
+  nextExpenseDate : DateTime
+  anchorDay : Int?
+  --
+  @@index([groupId])
+  @@index([groupId, nextExpenseCreatedAt, nextExpenseDate desc])
+}
+
+class Activity {
+  <<PK>> id : String
+  <<FK>> groupId : String
+  time : DateTime = now()
+  activityType : ActivityType
+  participantId : String? <<ref Participant, no @relation>>
+  expenseId : String? <<ref Expense, no @relation>>
+  data : String?
+}
+
+enum SplitMode {
+  EVENLY
+  BY_SHARES
+  BY_PERCENTAGE
+  BY_AMOUNT
+}
+
+enum RecurrenceRule {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum ActivityType {
+  UPDATE_GROUP
+  CREATE_EXPENSE
+  UPDATE_EXPENSE
+  DELETE_EXPENSE
+  SCHEDULE_GROUP_DELETION
+  RESTORE_GROUP
+}
+
+' ---- Enforced relations (Prisma @relation) ----
+Group "1" *-- "0..*" Participant : participants\n(onDelete: Cascade)
+Group "1" *-- "0..*" Expense : expenses\n(onDelete: Cascade)
+Group "1" *-- "0..*" Activity : activities\n(onDelete: Cascade)
+
+Participant "1" -- "0..*" Expense : paidBy / expensesPaidBy\n(onDelete: Cascade)
+Expense "1" *-- "1..*" ExpensePaidFor : paidFor\n(onDelete: Cascade;\n>=1 enforced by Zod, not DB)
+Participant "1" -- "0..*" ExpensePaidFor : expensesPaidFor\n(onDelete: Cascade)
+
+Category "1" -- "0..*" Expense : category\n(Prisma field is Category?, but categoryId is\nInt NOT NULL default 0 with FK ON DELETE RESTRICT;\nCategory 0 'General' is seeded)
+Expense "0..1" o-- "0..*" ExpenseDocument : documents\n(expenseId nullable, no cascade)
+Expense "1" *-- "0..1" RecurringExpenseLink : recurringExpenseLink /\ncurrentFrameExpense\n(currentFrameExpenseId @unique,\nonDelete: Cascade)
+
+' ---- Logical references without a database FK ----
+RecurringExpenseLink ..> Group : groupId (ref)
+Activity ..> Participant : participantId (ref)
+Activity ..> Expense : expenseId (ref)
+
+' ---- Enum usage ----
+Expense ..> SplitMode : splitMode
+Expense ..> RecurrenceRule : recurrenceRule
+Activity ..> ActivityType : activityType
+
+@enduml

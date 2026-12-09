@@ -396,6 +396,26 @@ export async function updateGroup(
   })
 }
 
+/**
+ * Sets, changes or clears (`null`) a group's monthly budget, in minor units.
+ * The value must already be validated with `monthlyBudgetSchema`.
+ */
+export async function updateGroupMonthlyBudget(
+  groupId: string,
+  monthlyBudget: number | null,
+  participantId?: string,
+) {
+  const existingGroup = await getGroup(groupId)
+  if (!existingGroup) throw new Error('Invalid group ID')
+
+  await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
+
+  return prisma.group.update({
+    where: { id: groupId },
+    data: { monthlyBudget },
+  })
+}
+
 export async function getGroup(groupId: string) {
   return prisma.group.findUnique({
     where: { id: groupId },

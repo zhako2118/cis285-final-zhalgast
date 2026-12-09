@@ -2,6 +2,7 @@
 
 import { useCurrentGroup } from '@/app/groups/[groupId]/current-group-context'
 import { CategoryBreakdown } from '@/app/groups/[groupId]/stats/category-breakdown'
+import { MonthlyBudgetStats } from '@/app/groups/[groupId]/stats/monthly-budget'
 import { MonthlySpending } from '@/app/groups/[groupId]/stats/monthly-spending'
 import { ParticipantSpendingStats } from '@/app/groups/[groupId]/stats/participant-spending'
 import { RecurringSpendingStats } from '@/app/groups/[groupId]/stats/recurring-spending'
@@ -22,10 +23,11 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useActiveUser } from '@/lib/hooks'
+import { getLocalMonthKey } from '@/lib/monthly-budget'
 import { getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
 import { useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 export function TotalsPageClient() {
   const t = useTranslations('Stats')
@@ -37,12 +39,16 @@ export function TotalsPageClient() {
   const [period, setPeriod] = useState<StatsPeriod>('all')
   const [customRange, setCustomRange] = useState<StatsRange>({})
   const range = resolveStatsRange(period, customRange)
+  // The budget card always covers the user's current local month, whatever
+  // the period selector is set to.
+  const currentMonth = useMemo(() => getLocalMonthKey(), [])
 
   const { data } = trpc.groups.stats.overview.useQuery({
     groupId,
     participantId,
     from: range.from,
     to: range.to,
+    currentMonth,
   })
 
   const currency = group ? getCurrencyFromGroup(group) : undefined
@@ -56,6 +62,12 @@ export function TotalsPageClient() {
         onCustomRangeChange={setCustomRange}
       />
       <SummaryStats summary={data?.summary} currency={currency} />
+      <MonthlyBudgetStats
+        groupId={groupId}
+        budget={data?.monthlyBudget}
+        month={currentMonth}
+        currency={currency}
+      />
       <Card className="mb-4">
         <CardHeader>
           <CardTitle>{t('Totals.title')}</CardTitle>

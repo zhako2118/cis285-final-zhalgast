@@ -14,16 +14,19 @@ datasource db {
 }
 
 model Group {
-  id           String        @id
-  name         String
-  information  String?       @db.Text
-  currency     String        @default("$")
-  currencyCode String?
-  participants Participant[]
-  expenses     Expense[]
-  activities   Activity[]
-  createdAt    DateTime      @default(now())
-  deleteAt     DateTime?
+  id            String        @id
+  name          String
+  information   String?       @db.Text
+  currency      String        @default("$")
+  currencyCode  String?
+  participants  Participant[]
+  expenses      Expense[]
+  activities    Activity[]
+  createdAt     DateTime      @default(now())
+  deleteAt      DateTime?
+  // Optional monthly spending budget, in minor units of the group currency
+  // (same unit as Expense.amount). Null means no budget is configured.
+  monthlyBudget Int?
 }
 
 model Participant {

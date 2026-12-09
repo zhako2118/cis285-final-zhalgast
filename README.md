@@ -41,7 +41,7 @@ Results on `feature/zhalgast-final` (2026-12-09): **48 test suites and 610 tests
 - Data model diagram: [design/final/data-model.puml](design/final/data-model.puml)
 - Sequence diagram: [design/final/sequence.puml](design/final/sequence.puml)
 - AI usage log: [AI_LOG.md](AI_LOG.md)
-- **Pull request:** [#1](https://github.com/zhako2118/cis285-final--zhalgast-/pull/1) — https://github.com/zhako2118/cis285-final--zhalgast-/pull/1
+- **Pull request:** [#1](https://github.com/zhako2118/cis285-final-zhalgast/pull/1) — https://github.com/zhako2118/cis285-final-zhalgast/pull/1
 
 ### Credits
 

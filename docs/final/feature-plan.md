@@ -220,7 +220,7 @@ Environment: GitHub Codespace, branch `feature/zhalgast-final`, 2026-12-09. Jest
 
 New tests per project: `monthly-budget.test.ts` 14, `schemas.test.ts` +14, `updateMonthlyBudget.procedure.test.ts` 13 and `overview.procedure.test.ts` 9. As a sanity check, T7 was re-run with `.positive()` temporarily weakened and T8 with the range-filtered expenses: both failed as expected, and the code was restored.
 
-**Evidence sources.** "Pass" means an automated test or a command run by the AI in this Codespace, with the output recorded in AI_LOG.md Entry 4. "Pass (student-reported)" means a manual browser check done by the student on 2026-12-09; the AI did not observe it. Not yet done: verification in a **fresh Codespace created from `main`**, and the **Playwright e2e suite** (not run).
+**Evidence sources.** "Pass" means an automated test or a command run by the AI in this Codespace, with the output recorded in AI_LOG.md Entry 4. "Pass (student-reported)" means a manual browser check done by the student on 2026-12-09; the AI did not observe it. Fresh-Codespace verification on `main` was later completed by the student (see the table below and AI_LOG.md Entry 6). Still not done: the **Playwright e2e suite** (not run).
 
 | Req. | Verification method | Expected behavior | Actual result | Status |
 |---|---|---|---|---|
@@ -244,3 +244,18 @@ New tests per project: `monthly-budget.test.ts` 14, `schemas.test.ts` +14, `upda
 **Note on the running dev server (resolved):** the `npm run dev` process that was already running had loaded the Prisma client before the migration, so over HTTP it returned `monthlyBudget: null` for the demo group. The new validation code itself was active: a malformed month returned 400. The same query run with a fresh process returned the correct status. Restarting `npm run dev` fixes this. A new Codespace is not affected, because `post-create.sh` runs `npm ci` (which runs `prisma generate`) before the app starts.
 
 The student confirmed this during manual testing. The first browser check showed no budget because the environment was stale. Regenerating the Prisma client, reseeding the demo and restarting the dev server fixed it, and all the browser checks above were made after that.
+
+### Fresh Codespace on `main` (student-reported)
+
+After pull request [#1](https://github.com/zhako2118/cis285-final-zhalgast/pull/1) was merged into `main` and the repository was renamed to `cis285-final-zhalgast`, the student created a completely new Codespace from `main` and reported the results below. The AI did not observe this Codespace; exact test counts from that run were not reported.
+
+| Check | Expected behavior | Actual result (student-reported) | Status |
+|---|---|---|---|
+| Automatic environment setup | `post-create.sh` finishes without errors (dependencies, migrations, Prisma client) | Setup completed successfully | **Pass (student-reported)** |
+| Application start | The app starts automatically on port 3000 | App started on port 3000 | **Pass (student-reported)** |
+| Automatic demo seed | `npm run seed:demo` runs during setup and creates the `final-demo` group | Demo group seeded automatically | **Pass (student-reported)** |
+| Monthly Budget card | $500 budget, $560 spent, 112% used, $60 over budget | $500 budget, $560 spent, 112% usage, $60 over budget | **Pass (student-reported)** |
+| `npm test` | All suites pass | Completed successfully | **Pass (student-reported)** |
+| `npm run check-types` | 0 errors | Completed successfully | **Pass (student-reported)** |
+
+This confirms the expectation stated in the note above: a new Codespace does not hit the stale-Prisma-client issue.

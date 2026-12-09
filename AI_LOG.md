@@ -428,3 +428,34 @@ Documented differences are in feature-plan §5. No blocking defects were found. 
 - Replace the PR URL placeholder in `README.md` and commit that change.
 - Merge into `main` as the course requires, then create a **fresh Codespace on `main`** and confirm setup completes. Check that `seed:demo` runs automatically and that `/groups/final-demo/stats` shows $500 / $560 / 112% / $60 over. This has not been done yet.
 - Optionally run the Playwright e2e suite (`npm run e2e`, needs Docker). It has not been run.
+
+---
+
+## Entry 6 — Fresh-Codespace verification on `main` and repository rename
+
+- **Date:** 2026-12-09 (UTC)
+- **Tool:** Claude Code (VS Code extension), model Claude Opus 5.5
+- **Purpose:** Record the student's verification of the merged project in a new Codespace, and update the pull request URL after the repository rename. Documentation only; no application code, migrations or configuration were changed, and nothing was committed or pushed by the AI.
+
+### Context (as reported by the student)
+- Pull request #1 (`feature/zhalgast-final` → `main`) was merged.
+- The repository was renamed to `cis285-final-zhalgast`. The new PR URL is https://github.com/zhako2118/cis285-final-zhalgast/pull/1.
+
+### Fresh Codespace verification (performed by the student; reported to the AI, not observed by it)
+In a completely new Codespace created from `main`:
+1. Automatic environment setup completed successfully.
+2. The application started on port 3000.
+3. The demo group was seeded automatically.
+4. The Monthly Budget feature showed the expected results: $500 budget, $560 spent, 112% usage and $60 over budget.
+5. `npm test` and `npm run check-types` completed successfully. Exact suite and test counts from this run were not reported.
+
+This closes the open item from Entry 5: a fresh Codespace does not hit the stale-Prisma-client issue, and `seed:demo` runs automatically during setup.
+
+### Changes in this entry
+- `README.md`: pull request link updated from the old repository name (`cis285-final--zhalgast-`) to `https://github.com/zhako2118/cis285-final-zhalgast/pull/1`.
+- `docs/final/feature-plan.md` §6: the "Evidence sources" note no longer lists the fresh-Codespace check as pending, and a new "Fresh Codespace on `main` (student-reported)" table records the six checks above.
+- `AI_LOG.md`: this entry. Earlier entries were left as written; the Entry 5 "Remaining submission tasks" list reflects the state at that time.
+
+### Still not done
+- The Playwright e2e suite (`npm run e2e`) has not been run.
+- The changes in this entry (README.md, docs/final/feature-plan.md, AI_LOG.md) are uncommitted; the student must commit them.

@@ -165,3 +165,82 @@ After the change, the baseline of 42 suites and 510 tests must still pass, and `
 5. If the group currency changes to one with different decimal places (USD → JPY), the stored minor-unit budget is not converted. Expenses already behave this way.
 6. There is no authentication; anyone with the group URL can change the budget. Every other group setting works the same way.
 7. The demo seed keeps itself idempotent by deleting and recreating the `final-demo` group's expenses, so manual edits to the demo group are lost when it is re-run. Its dates use the current UTC month. On the first or last day of a month, a browser in a timezone far from UTC may show a different "this month" than the seed assumed.
+
+---
+
+## 5. Implementation notes (Step 3)
+
+Sections 1–4 above are the approved plan and have been left unchanged. This section records what was actually built and where it differs from the plan.
+
+**Migration:** `prisma/migrations/20261209175910_add_group_monthly_budget/migration.sql` contains `ALTER TABLE "Group" ADD COLUMN "monthlyBudget" INTEGER;`. It was generated and applied with `npx prisma migrate dev --name add_group_monthly_budget`, without a reset. Existing groups get `NULL`.
+
+**Files as implemented**
+
+| File | Status | Note |
+|---|---|---|
+| `prisma/schema.prisma` | Modified | `monthlyBudget Int?` on `Group`. Prisma format realigned the model's columns. |
+| `prisma/migrations/20261209175910_add_group_monthly_budget/` | New | As planned. |
+| `src/lib/monthly-budget.ts` | New | `getMonthlyBudgetStatus()` as planned. It also exports small helpers: `getLocalMonthKey`, `getUtcMonthKey`, `getExpenseMonthKey`, `getBudgetBarWidth` and `MONTH_KEY_REGEX`. |
+| `src/lib/schemas.ts` | Modified | `MONTHLY_BUDGET_MAX`, `monthlyBudgetSchema` and `monthlyBudgetFormSchema`. |
+| `src/lib/api.ts` | Modified | `updateGroupMonthlyBudget()`. |
+| `src/trpc/routers/groups/updateMonthlyBudget.procedure.ts` | New | As planned. |
+| `src/trpc/routers/groups/index.ts` | Modified | Registers `updateMonthlyBudget`. |
+| `src/trpc/routers/groups/stats/overview.procedure.ts` | Modified | Optional `currentMonth` input and a `monthlyBudget` output. The status also carries `month`. |
+| `src/app/groups/[groupId]/edit/monthly-budget-form.tsx` | New | Settings card. |
+| `src/app/groups/[groupId]/edit/edit-group.tsx` | Modified | Renders the card below `GroupForm`. |
+| `src/app/groups/[groupId]/stats/monthly-budget.tsx` | New | Stats card, placed between `SummaryStats` and Totals as planned. |
+| `src/app/groups/[groupId]/stats/page.client.tsx` | Modified | Sends `currentMonth` and renders the card. |
+| `messages/en-US.json` | Modified | `MonthlyBudgetForm.*`, `Stats.Budget.*`, and `SchemaErrors.budgetInteger` / `budgetPositive`. |
+| `src/scripts/seedDemo.ts`, `package.json` | New / Modified | `seed:demo`. |
+| `src/lib/monthly-budget.test.ts` | New | T1–T6 plus month-boundary and timezone tests. |
+| `src/lib/schemas.test.ts` | Modified | T7 (schema level). |
+| `src/trpc/routers/groups/updateMonthlyBudget.procedure.test.ts` | New | T7 (procedure level), plus set, update and clear. |
+| `src/trpc/routers/groups/stats/overview.procedure.test.ts` | New | T5, T8, the UTC fallback, and malformed month rejection. |
+
+**Differences from the plan, and why**
+1. **`src/lib/api.test.ts` was not changed.** `updateGroupMonthlyBudget()` is tested through `updateMonthlyBudget.procedure.test.ts` instead. That test mocks only Prisma, so the real Zod validation and the real `api.ts` function both run in one test.
+2. **Procedure tests need two local mocks.** `superjson` and `nanoid` are ESM-only and this Jest setup cannot load them, so each procedure test mocks them with `jest.mock`; `api.test.ts` already does the same for `./random`. `jest.mock` paths are relative because the `@/` alias is rewritten only in import statements. No Jest configuration was changed.
+3. **The seed goes slightly beyond the plan:**
+   - It also removes participants added to `final-demo` by hand, and resets `deleteAt` to `null`.
+   - It never dates an expense in the future: current-month days are capped at today, which on the 1st of a month puts all four on the 1st.
+4. **Settings layout:** the budget card sits below the existing group form's Save button. If `ENABLE_GROUP_DELETION` is turned on (it is off by default), the "Delete group" card from the shared `GroupForm` appears above the budget card. `GroupForm` was left unchanged to avoid unrelated changes.
+5. **Prisma tooling:** `prisma migrate dev` rewrote a comment in `prisma/migrations/migration_lock.toml`. That change was reverted, and the file is unchanged. Prisma 7 did not regenerate the client automatically, so `npx prisma generate` was run.
+
+## 6. Test results
+
+Environment: GitHub Codespace, branch `feature/zhalgast-final`, 2026-12-09. Jest runs every suite in two timezone projects (America/Los_Angeles and Pacific/Auckland), so each test file counts as two suites.
+
+| Command | Baseline (before) | After implementation |
+|---|---|---|
+| `npm test` | 42 suites / 510 tests passed | **48 suites / 610 tests passed**, 0 failed, 0 skipped. +3 test files and +50 tests per project; no existing test was changed or removed. |
+| `npm run check-types` | 0 errors | **0 errors** |
+| `npm run lint` (oxlint) | — | Warnings only, all in pre-existing files; **none in changed files** |
+| `npm run check-formatting` | — | **All files pass** |
+| `npm run seed:demo` (twice) | — | Both runs exit 0 and print `1 group, 3 participants, 6 expenses` |
+
+New tests per project: `monthly-budget.test.ts` 14, `schemas.test.ts` +14, `updateMonthlyBudget.procedure.test.ts` 13 and `overview.procedure.test.ts` 9. As a sanity check, T7 was re-run with `.positive()` temporarily weakened and T8 with the range-filtered expenses: both failed as expected, and the code was restored.
+
+**Evidence sources.** "Pass" means an automated test or a command run by the AI in this Codespace, with the output recorded in AI_LOG.md Entry 4. "Pass (student-reported)" means a manual browser check done by the student on 2026-12-09; the AI did not observe it. Not yet done: verification in a **fresh Codespace created from `main`**, and the **Playwright e2e suite** (not run).
+
+| Req. | Verification method | Expected behavior | Actual result | Status |
+|---|---|---|---|---|
+| FR-01 | `updateMonthlyBudget.procedure.test.ts` (set, update, clear); server-side `createCaller` against the real database | `50000` is stored, a new value updates it, `null` clears it, and `UPDATE_GROUP` is logged | Stored 50000, then 70000, then `null`; activity logged | **Pass** |
+| FR-01 (UI) | Student browser test: Settings tab → change the budget, save, hard refresh, then Clear | The value persists after reload; Clear removes it | Budget changed to $700 and still saved after a hard refresh; clearing it showed the no-budget message on Stats. The save toast was not reported separately | **Pass (student-reported)** |
+| FR-02 | T7: `schemas.test.ts` and `updateMonthlyBudget.procedure.test.ts`; HTTP `POST /api/trpc/groups.updateMonthlyBudget` | `0`, `-100`, `12.5`, `"500"`, `"abc"`, `NaN`, missing and `1000000001` are rejected with `BAD_REQUEST`, and nothing is written | All rejected with `BAD_REQUEST` and `prisma.group.update` never called. Over HTTP `-100`, `12.5` and `"500"` returned 400. Against the real database the stored 50000 was unchanged after each invalid call | **Pass** |
+| FR-03 | T1, T2 and the demo case in `monthly-budget.test.ts`; overview through `createCaller` with real Prisma | Budget, spent, remaining and % are returned; spending equal to the budget is not over | T1: 40%. T2: 100%, `isOverBudget false`. Demo: spent 56000, 112% | **Pass** |
+| FR-03 (UI) | Student browser test: `/groups/final-demo/stats`, then the budget set to $700 | Budget, spent, remaining or over, %, and the bar | Demo: $500 budget, $560 spent, 112%. At $700: $560 spent, $140 remaining, 80% bar in normal (non-red) styling | **Pass (student-reported)** |
+| FR-04 | T3 and `getBudgetBarWidth` tests | 160% is reported unclamped, the bar is clamped to 100, and `isOverBudget true` | As expected | **Pass** |
+| FR-04 (UI) | Student browser test: demo group Stats | Red styling plus the "Over budget by $60.00" text | Red $60 over-budget warning displayed | **Pass (student-reported)** |
+| FR-05 | T5 (lib and overview), T6, T4, T8 | No budget gives `null` and the other stats are unchanged; previous and next months, the same month last year, and reimbursements are excluded; refunds can make spending negative (bar 0%); the budget does not depend on the range or participant | All as expected in both timezones | **Pass** |
+| FR-05 (UI) | Student browser test: Stats after clearing the budget | "No monthly budget is set" message and a link to Settings | No-budget message displayed. Following the Settings link was not reported separately | **Pass (student-reported)** |
+| FR-02 (UI) | Student browser test: enter `0` on Settings and save | Validation error; stored budget unchanged | Rejected with a validation error; stored budget unchanged | **Pass (student-reported)** |
+| FR-05 / T8 (UI) | Student browser test: change the Stats period selector | The budget card does not change | The current-month summary was unaffected | **Pass (student-reported)** |
+| NFR-01 (UI) | Student browser test: the rest of the Stats page | Existing Stats cards are unchanged | Existing Stats components rendered correctly | **Pass (student-reported)** |
+| Month boundaries | `monthly-budget.test.ts` and the UTC fallback in `overview.procedure.test.ts` | The 1st and last day count; the client-local month can differ from UTC; the server falls back to the UTC month | As expected in LA and Auckland | **Pass** |
+| NFR-01 | Code review of `overview.procedure.ts`; the full suite | No extra request or query; the column is nullable with no default; the baseline still passes | Budget computed from the expenses already loaded; 610/610 tests pass; type check clean | **Pass** |
+| Seed (T9) | `npm run seed:demo` twice, then a direct SQL check with `pg` | 1 group (USD, 50000), 3 participants, 6 expenses, 16 split rows; other groups untouched | Exactly as expected. The other group still has 1 expense and `monthlyBudget NULL` | **Pass** |
+| Seed result | Overview through `createCaller` against the real database | Budget $500, spent $560, 112%, over by $60 | `{"budget":50000,"spent":56000,"remaining":-6000,"percentUsed":112,"isOverBudget":true}` for no range, a November-only range, participant Bob and the UTC fallback | **Pass** |
+
+**Note on the running dev server (resolved):** the `npm run dev` process that was already running had loaded the Prisma client before the migration, so over HTTP it returned `monthlyBudget: null` for the demo group. The new validation code itself was active: a malformed month returned 400. The same query run with a fresh process returned the correct status. Restarting `npm run dev` fixes this. A new Codespace is not affected, because `post-create.sh` runs `npm ci` (which runs `prisma generate`) before the app starts.
+
+The student confirmed this during manual testing. The first browser check showed no budget because the environment was stale. Regenerating the Prisma client, reseeding the demo and restarting the dev server fixed it, and all the browser checks above were made after that.

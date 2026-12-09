@@ -37,6 +37,36 @@ export const groupFormSchema = z
 
 export type GroupFormValues = z.infer<typeof groupFormSchema>
 
+/** Largest supported amount in minor units, the same limit as expenses. */
+export const MONTHLY_BUDGET_MAX = 10_000_000_00
+
+/**
+ * Server-side validation of a group's monthly budget (feature F3): a positive
+ * whole number of minor units up to {@link MONTHLY_BUDGET_MAX}, or `null` to
+ * clear it. Strings are not coerced: the client converts the decimal input
+ * with `amountAsMinorUnits` before sending.
+ */
+export const monthlyBudgetSchema = z
+  .number({ error: 'invalidNumber' })
+  .int('budgetInteger')
+  .positive('budgetPositive')
+  .max(MONTHLY_BUDGET_MAX, 'amountTenMillion')
+  .nullable()
+
+/** Settings form input: the budget in major units as typed, '' for none. */
+export const monthlyBudgetFormSchema = z.object({
+  monthlyBudget: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || Number.isFinite(Number(value)),
+      'invalidNumber',
+    )
+    .refine((value) => value === '' || Number(value) > 0, 'budgetPositive'),
+})
+
+export type MonthlyBudgetFormValues = z.infer<typeof monthlyBudgetFormSchema>
+
 const inputCoercedToNumber = z.union([
   z.number(),
   z.string().transform((value, ctx) => {

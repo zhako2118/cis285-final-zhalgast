@@ -3,6 +3,11 @@ import {
   getGroup,
   getGroupExpenses,
 } from '@/lib/api'
+import {
+  getMonthlyBudgetStatus,
+  getUtcMonthKey,
+  MONTH_KEY_REGEX,
+} from '@/lib/monthly-budget'
 import { getMonthlyCategorySpending } from '@/lib/monthly-spending'
 import {
   filterExpensesByDateRange,
@@ -25,6 +30,11 @@ import { z } from 'zod'
  *
  * Recurring stats are range-independent (they reflect the currently active
  * subscriptions) and come from a separate query.
+ *
+ * The monthly budget is range- and participant-independent too: it always
+ * covers the whole group's spending in `currentMonth` (the client's local
+ * `YYYY-MM`, falling back to the current UTC month), so it is computed from
+ * the unfiltered expenses.
  */
 export const getStatsOverviewProcedure = baseProcedure
   .input(
@@ -33,9 +43,11 @@ export const getStatsOverviewProcedure = baseProcedure
       participantId: z.string().optional(),
       from: z.string().optional(),
       to: z.string().optional(),
+      currentMonth: z.string().regex(MONTH_KEY_REGEX).optional(),
     }),
   )
-  .query(async ({ input: { groupId, participantId, from, to } }) => {
+  .query(async ({ input }) => {
+    const { groupId, participantId, from, to, currentMonth } = input
     // getGroupExpenses and getActiveRecurringExpenses both materialize due
     // recurring frames; run them sequentially so the two passes don't race
     // each other (the second is a no-op once the first has materialized).
@@ -68,5 +80,10 @@ export const getStatsOverviewProcedure = baseProcedure
       participants: getSpendingByParticipant(participants, expenses),
       categories: getSpendingByCategory(expenses),
       recurring: getRecurringSpending(recurringExpenses),
+      monthlyBudget: getMonthlyBudgetStatus(
+        group?.monthlyBudget,
+        allExpenses,
+        currentMonth ?? getUtcMonthKey(),
+      ),
     }
   })

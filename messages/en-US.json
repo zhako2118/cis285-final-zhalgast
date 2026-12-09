@@ -162,6 +162,19 @@
       "description": "Deleting a group will result in a 30 days deactivation period, after which all data will be permanently deleted and unrecoverable."
     }
   },
+  "MonthlyBudgetForm": {
+    "title": "Monthly budget",
+    "description": "How much the group plans to spend each calendar month. The Stats tab compares this month’s spending with it.",
+    "label": "Budget per month ({currency})",
+    "placeholder": "500.00",
+    "fieldDescription": "Leave empty and save, or select Clear, to remove the budget.",
+    "save": "Save budget",
+    "saving": "Saving…",
+    "clear": "Clear",
+    "saved": "Monthly budget saved.",
+    "cleared": "Monthly budget removed.",
+    "error": "The monthly budget could not be saved. Please try again."
+  },
   "DeleteGroupButton": {
     "title": "Delete group",
     "description": "Do you really want to delete this group? To confirm, please enter the group name below.",
@@ -440,6 +453,19 @@
         "categoryGroup": "Categories",
         "category": "Detailed"
       }
+    },
+    "Budget": {
+      "title": "Monthly budget",
+      "description": "Group spending in {month} compared with the monthly budget. Not affected by the period selector.",
+      "budget": "Budget",
+      "spent": "Spent",
+      "remaining": "Remaining",
+      "overBy": "Over by",
+      "percentUsed": "{percent}% used",
+      "progressLabel": "Monthly budget used",
+      "overBudgetWarning": "Over budget by {amount}",
+      "notSet": "No monthly budget is set for this group.",
+      "setBudget": "Set a budget in Settings"
     }
   },
   "Activity": {
@@ -505,7 +531,9 @@
     "paidForMin1": "The expense must be paid for at least one participant.",
     "noZeroShares": "All shares must be higher than 0.",
     "amountSum": "The amounts add up to {sum}, {difference} {direction, select, over {more} other {less}} than the expense amount ({amount}).",
-    "percentageSum": "The percentages add up to {sum}%, {difference}% {direction, select, over {more} other {less}} than 100%."
+    "percentageSum": "The percentages add up to {sum}%, {difference}% {direction, select, over {more} other {less}} than 100%.",
+    "budgetInteger": "The budget must be a whole number of cents (or the currency’s smallest unit).",
+    "budgetPositive": "The budget must be greater than zero."
   },
   "Categories": {
     "search": "Search category...",

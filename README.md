@@ -1,3 +1,54 @@
+# CIS 285 Final Project
+
+**Student:** Zhalgas Tileumuratin
+**Feature:** F3 — Monthly Budget
+
+A group can set one monthly spending budget. The **Stats** tab compares this calendar month's group spending with that budget and shows the budget, the amount spent, the amount remaining (or over), the percentage used and a progress bar. Spending over the budget is shown in red with a written warning.
+
+The rules behind the numbers:
+- **Exclusions:** reimbursements (settle-up payments) and expenses from other months are not counted. Refunds (negative amounts) reduce spending.
+- **Current month only:** the card ignores the Stats period selector.
+- **Units:** budgets are stored in cents, like expense amounts.
+- **Clearing:** a budget can be set, changed or cleared at any time.
+
+### Try the demo
+
+1. On GitHub, click **Code → Codespaces → Create codespace on main**, then wait for setup to finish. Setup applies the migrations and runs `npm run seed:demo` automatically.
+2. Open port **3000** from the **Ports** tab.
+3. Go to **`/groups/final-demo`** and open the **Stats** tab. The *Monthly budget* card shows:
+
+   | Budget | Spent | Used | Status |
+   |---|---|---|---|
+   | $500.00 | $560.00 | 112% | **Over budget by $60.00** (red) |
+
+   The demo's $50 reimbursement and its $200 expense from last month are not counted.
+4. Open the **Settings** tab and use the *Monthly budget* card to change the budget. For example, $700 gives $140 remaining, 80% used, and no red. Select **Clear** to remove the budget; Stats then shows "No monthly budget is set" with a link back to Settings. Zero, negative and non-numeric values are rejected.
+
+### Commands
+
+```bash
+npm test             # Jest unit tests (each suite runs in two timezones)
+npm run check-types  # TypeScript type check
+npm run seed:demo    # restore the final-demo group (safe to run repeatedly)
+```
+
+Results on `feature/zhalgast-final` (2026-12-09): **48 test suites and 610 tests passed** (baseline 42 / 510), and **0 TypeScript errors**. The demo dates are relative to the current month. If the month has changed since the Codespace was created, run `npm run seed:demo` again.
+
+### Documentation
+
+- Feature plan, implementation notes and test results: [docs/final/feature-plan.md](docs/final/feature-plan.md)
+- Architecture diagram: [design/final/architecture.puml](design/final/architecture.puml)
+- Data model diagram: [design/final/data-model.puml](design/final/data-model.puml)
+- Sequence diagram: [design/final/sequence.puml](design/final/sequence.puml)
+- AI usage log: [AI_LOG.md](AI_LOG.md)
+- **Pull request:** `TODO: PR URL to be added after the pull request is created`
+
+### Credits
+
+Built on [Spliit](https://github.com/spliit-app/spliit) by Sebastien Castiel and contributors, used under the MIT License (see [LICENSE](LICENSE)). The original project README follows.
+
+---
+
 # CIS 285 Final Project Starter (Spliit)
 
 This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.

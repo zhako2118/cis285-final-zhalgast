@@ -1,0 +1,105 @@
+@startuml architecture
+' Existing Spliit architecture (before Feature F3 — Monthly Budget).
+' Paths are relative to the repository root.
+title Spliit — Existing System Architecture (component view)
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam packageStyle rectangle
+left to right direction
+
+actor "User" as user
+node "Browser" as browser {
+  component "React client bundle\n(next-intl, react-hook-form,\n@tanstack/react-query)" as clientBundle
+}
+
+package "Next.js App Router — src/app/" as app {
+  component "Root layout\nsrc/app/layout.tsx" as rootLayout
+  component "Group layout + tabs\nsrc/app/groups/[groupId]/layout.tsx\nlayout.client.tsx, group-tabs.tsx\ncurrent-group-context.tsx" as groupLayout
+  component "Expenses pages\nsrc/app/groups/[groupId]/expenses/\n(page.tsx, create/page.tsx,\ncreate-expense-form.tsx, expense-form.tsx)" as expensesPages
+  component "Balances / Activity / Information pages\nsrc/app/groups/[groupId]/{balances,activity,information}/" as otherPages
+  component "Stats page\nsrc/app/groups/[groupId]/stats/\n(page.tsx, page.client.tsx, totals.tsx,\nmonthly-spending.tsx, stats-range.ts ...)" as statsPages
+  component "Settings page\nsrc/app/groups/[groupId]/edit/\n(page.tsx, edit-group.tsx)" as editPages
+  component "Route handlers\nsrc/app/api/trpc/[trpc]/route.ts\nsrc/app/api/{health,cron,s3-upload}/\nsrc/app/groups/[groupId]/expenses/export/" as apiRoutes
+}
+
+package "Shared React components — src/components/" as components {
+  component "group-form.tsx" as groupForm
+  component "ui/ (shadcn: card, form,\ninput, button, ...)" as ui
+  component "money.tsx, currency-selector.tsx,\ncategory-selector.tsx, ..." as sharedComps
+}
+
+package "tRPC — src/trpc/" as trpcPkg {
+  component "Client\nsrc/trpc/client.tsx\n(createTRPCReact, httpBatchLink, superjson)" as trpcClient
+  component "Init\nsrc/trpc/init.ts\n(initTRPC, baseProcedure, context)" as trpcInit
+  component "Root router\nsrc/trpc/routers/_app.ts" as appRouter
+  component "groups router\nsrc/trpc/routers/groups/\n(get, getDetails, list, create, update,\ndelete, restore)" as groupsRouter
+  component "groups.expenses router\nroutes/groups/expenses/\n(list, get, create, update, delete)" as expensesRouter
+  component "groups.stats router\nroutes/groups/stats/\n(overview, categoryExpenses, monthExpenses)" as statsRouter
+  component "groups.balances / groups.activities /\ncategories routers" as otherRouters
+}
+
+package "Business logic & validation — src/lib/" as lib {
+  component "Zod schemas\nsrc/lib/schemas.ts\n(groupFormSchema, expenseFormSchema)" as schemas
+  component "Data access + domain ops\nsrc/lib/api.ts\n(createExpense, updateGroup, getGroup,\ngetGroupExpenses, logActivity, ...)" as api
+  component "Calculations\nsrc/lib/totals.ts, monthly-spending.ts,\nbalances.ts, shares.ts, recurrence.ts" as calc
+  component "Money / currency utils\nsrc/lib/utils.ts (amountAsMinorUnits,\namountAsDecimal, formatCurrency)\nsrc/lib/currency.ts" as moneyUtils
+  component "Prisma client singleton\nsrc/lib/prisma.ts (PrismaPg adapter)" as prismaLib
+}
+
+package "Prisma ORM" as prismaPkg {
+  component "Schema\nprisma/schema.prisma\nprisma/migrations/" as schemaFile
+  component "Generated client\nsrc/generated/prisma/" as generated
+}
+
+database "PostgreSQL\n(POSTGRES_PRISMA_URL,\nprisma.config.ts)" as db
+
+user --> browser : interacts
+browser --> app : HTTP GET pages (RSC / HTML)
+browser --> apiRoutes : HTTP POST/GET /api/trpc (batched JSON, superjson)
+
+rootLayout --> groupLayout : nests
+groupLayout --> expensesPages : renders tab
+groupLayout --> statsPages : renders tab
+groupLayout --> editPages : renders tab
+groupLayout --> otherPages : renders tab
+
+expensesPages --> ui : composes
+editPages --> groupForm : renders
+groupForm --> ui : composes
+statsPages --> sharedComps : composes
+
+expensesPages ..> trpcClient : trpc.groups.expenses.create.useMutation()
+statsPages ..> trpcClient : trpc.groups.stats.overview.useQuery()
+editPages ..> trpcClient : trpc.groups.getDetails / groups.update
+groupLayout ..> trpcClient : trpc.groups.get.useQuery()
+
+expensesPages --> schemas : zodResolver(expenseFormSchema)\n(client-side validation)
+groupForm --> schemas : zodResolver(groupFormSchema)
+expensesPages --> moneyUtils : amountAsMinorUnits() before submit
+statsPages --> moneyUtils : formatCurrency()
+
+trpcClient --> apiRoutes : fetch /api/trpc
+apiRoutes --> appRouter : fetchRequestHandler()
+appRouter --> groupsRouter : groups.*
+appRouter --> otherRouters : categories.*
+groupsRouter --> expensesRouter : groups.expenses.*
+groupsRouter --> statsRouter : groups.stats.*
+groupsRouter --> otherRouters : groups.balances.*, groups.activities.*
+groupsRouter ..> trpcInit : built from baseProcedure
+
+expensesRouter --> schemas : .input(z.object({ expenseFormValues: expenseFormSchema }))\n(server-side validation)
+groupsRouter --> schemas : .input(groupFormSchema)
+expensesRouter --> api : createExpense / updateExpense / ...
+groupsRouter --> api : getGroup / updateGroup / ...
+statsRouter --> api : getGroup / getGroupExpenses
+statsRouter --> calc : getTotalGroupSpending, getMonthlyCategorySpending, ...
+
+api --> prismaLib : prisma.<model>.<op>()
+calc ..> moneyUtils : minor-unit arithmetic
+prismaLib --> generated : PrismaClient
+generated ..> schemaFile : generated from (prisma generate)
+prismaLib --> db : SQL over pg driver adapter
+schemaFile ..> db : prisma migrate deploy
+
+@enduml

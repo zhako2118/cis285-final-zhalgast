@@ -1,0 +1,111 @@
+@startuml sequence
+' Feature F3 — Monthly Budget: planned update and display flows.
+' Items marked «PROPOSED» do not exist yet in the repository.
+' Everything else (procedure names, files, functions) exists today.
+title F3 Monthly Budget — planned update, display and demo-seed flows
+
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor User
+participant "Settings page\nsrc/app/groups/[groupId]/edit/edit-group.tsx\n+ «PROPOSED» monthly-budget-form.tsx" as Settings
+participant "Stats page\nsrc/app/groups/[groupId]/stats/page.client.tsx\n+ «PROPOSED» monthly-budget.tsx" as Stats
+participant "tRPC client\nsrc/trpc/client.tsx" as Client
+participant "tRPC route\nsrc/app/api/trpc/[trpc]/route.ts\n→ routers/_app.ts → groups" as Router
+participant "Zod\nsrc/lib/schemas.ts\n«PROPOSED» monthlyBudgetSchema" as Zod
+participant "src/lib/api.ts\n«PROPOSED» updateGroupMonthlyBudget()\ngetGroup(), getGroupExpenses(), logActivity()" as Api
+participant "«PROPOSED» src/lib/monthly-budget.ts\ngetMonthlyBudgetStatus()" as Logic
+participant "Prisma client\nsrc/lib/prisma.ts" as Prisma
+database PostgreSQL as DB
+actor Developer
+participant "«PROPOSED»\nsrc/scripts/seedDemo.ts\n(tsx, dotenv/config)" as Seed
+
+== A. Set / update the budget (Settings tab) ==
+
+User -> Settings : enter "500.00" and click Save
+Settings -> Settings : client-side zodResolver(monthlyBudgetFormSchema)\nthen amountAsMinorUnits(500.00, groupCurrency) = 50000
+Settings -> Client : trpc.groups.updateMonthlyBudget.useMutation()\n«PROPOSED procedure»\n{ groupId, monthlyBudget: 50000 | null, participantId? }
+Client -> Router : POST /api/trpc/groups.updateMonthlyBudget (superjson)
+Router -> Zod : .input(z.object({ groupId, monthlyBudget: monthlyBudgetSchema, participantId }))
+
+alt invalid input (e.g. -100, 1.5, 0, > 10_000_000_00, "abc")
+  Zod --> Router : ZodError
+  Router --> Client : TRPCError BAD_REQUEST (400)
+  Client --> Settings : mutation rejected
+  Settings --> User : inline error message (i18n key);\nstored budget unchanged, no DB write
+else valid input (positive integer minor units, or null to clear)
+  Zod --> Router : parsed { groupId, monthlyBudget }
+  Router -> Api : updateGroupMonthlyBudget(groupId, monthlyBudget, participantId)
+  Api -> Prisma : getGroup(groupId)
+  Prisma -> DB : SELECT "Group" + participants WHERE id = $1
+  DB --> Prisma : row | none
+  alt group not found
+    Api --> Router : throw Error('Invalid group ID')
+    Router --> Client : TRPCError INTERNAL_SERVER_ERROR
+    Client --> Settings : error toast
+  else group exists
+    Api -> Prisma : logActivity(groupId, UPDATE_GROUP, { participantId })
+    Prisma -> DB : INSERT INTO "Activity"
+    Api -> Prisma : prisma.group.update({ data: { monthlyBudget } })
+    Prisma -> DB : UPDATE "Group" SET "monthlyBudget" = $1 WHERE id = $2
+    DB --> Prisma : updated row
+    Prisma --> Api : Group
+    Api --> Router : void
+    Router --> Client : 200 OK
+    Client --> Settings : success
+    Settings -> Client : utils.groups.invalidate()\n(also refreshes groups.stats.overview)
+    Settings --> User : "Budget saved" toast
+  end
+end
+
+== B. Display budget vs. current-month spending (Stats tab) ==
+
+User -> Stats : open /groups/{groupId}/stats
+Stats -> Stats : currentMonth = local "YYYY-MM"\n(same local-date convention as stats-range.ts 'thisMonth')
+Stats -> Client : trpc.groups.stats.overview.useQuery(\n{ groupId, participantId, from, to, «PROPOSED» currentMonth })
+Client -> Router : GET /api/trpc/groups.stats.overview (batched)
+Router -> Zod : input: currentMonth z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()
+alt malformed currentMonth (e.g. "2026-13")
+  Zod --> Router : ZodError
+  Router --> Client : TRPCError BAD_REQUEST
+  Client --> Stats : query error (other cards also fail: same request)
+else valid
+  Router -> Api : getGroup(groupId), getGroupExpenses(groupId)  (existing)
+  Api -> Prisma : findUnique Group / findMany Expense
+  Prisma -> DB : SELECT ...
+  DB --> Prisma : group (incl. monthlyBudget), expenses
+  Prisma --> Api : rows
+  Api --> Router : group, allExpenses (NOT range-filtered)
+  Router -> Logic : getMonthlyBudgetStatus(group.monthlyBudget,\nallExpenses, currentMonth ?? UTC now)
+  Logic -> Logic : spent = Σ amount of !isReimbursement expenses\nwhere expenseDate.toISOString().slice(0,7) == currentMonth\n(negative amounts reduce spent; spent may be < 0)\nremaining = budget - spent\npercentUsed = round(spent / budget * 100)  (NOT clamped)\nisOverBudget = spent > budget  (spent == budget is not over)
+  Logic --> Router : { budget, spent, remaining, percentUsed, isOverBudget }\nor null when budget is null
+  Router --> Client : existing overview payload + «PROPOSED» monthlyBudget field
+  Client --> Stats : data
+  Stats -> Stats : barWidth = clamp(percentUsed, 0, 100)\n(display only; text uses unclamped values)
+  alt data.monthlyBudget == null
+    Stats --> User : "No monthly budget set" + link to Settings tab
+  else spent <= budget (incl. spent == budget and spent < 0)
+    Stats --> User : budget, spent, remaining, percentUsed text,\nbar at barWidth (0–100%), normal colour
+  else spent > budget
+    Stats --> User : "Over budget by X" (= -remaining), bar at 100%,\ndestructive (red) styling + text label (not colour alone)
+  end
+end
+note over Stats, Router
+  Changing the Stats date-range selector changes from/to only.
+  monthlyBudget is computed from allExpenses + currentMonth,
+  so the budget summary is identical for every range (test T8).
+end note
+
+== C. «PROPOSED» demo data: npm run seed:demo (src/scripts/seedDemo.ts) ==
+
+Developer -> Seed : npm run seed:demo
+Seed -> Prisma : prisma.$transaction([...])
+Prisma -> DB : UPSERT "Group" id='final-demo'\n(USD, monthlyBudget = 50000)
+Prisma -> DB : UPSERT 3 "Participant" rows (fixed ids)
+Prisma -> DB : DELETE "Expense" WHERE groupId='final-demo'\n(cascades "ExpensePaidFor")
+Prisma -> DB : INSERT 6 "Expense" (fixed ids, dates relative to run time):\n4 current-month ($560), 1 reimbursement ($50),\n1 previous-month ($200)
+DB --> Prisma : commit
+Seed --> Developer : "Seeded /groups/final-demo"\n(re-running yields the same 1 / 3 / 6 rows)
+
+@enduml
